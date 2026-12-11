@@ -25,11 +25,13 @@ OUT_DIR = ROOT / "site" / "data"
 PRICES_PATH = OUT_DIR / "prices.json"
 TICKERS_PATH = OUT_DIR / "tickers.json"
 
-# JPX が毎月公開している「東証上場銘柄一覧」
-JPX_LIST_URL = (
-    "https://www.jpx.co.jp/markets/statistics-equities/misc/"
-    "tvdivq0000001vg2-att/data_j.xls"
-)
+# JPX が毎月公開している「東証上場銘柄一覧」。
+# ファイル名が変わることがあるため、まず掲載ページからリンクを探し、見つからなければ既知の場所を順に試す
+JPX_PAGE_URL = "https://www.jpx.co.jp/markets/statistics-equities/misc/01.html"
+JPX_FALLBACK_URLS = [
+    "https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xlsx",
+    "https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xls",
+]
 PRIME_LABEL = "プライム（内国株式）"
 
 PERIOD = "1y"          # 取得期間
@@ -67,8 +69,22 @@ def normalize_code(value) -> str | None:
     return code or None
 
 
+def ensure_excel_reader(is_xlsx: bool) -> str:
+    """Excel を読む部品が入っていなければ、その場で入れる（自動実行の設定を変えずに済むように）。"""
+    module, package = ("openpyxl", "openpyxl") if is_xlsx else ("xlrd", "xlrd")
+    try:
+        __import__(module)
+    except ImportError:
+        import subprocess
+        log(f"  {package} を追加で入れます…")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", package])
+    return module
+
+
 def parse_jpx_list(xls_bytes: bytes) -> list[dict]:
-    df = pd.read_excel(io.BytesIO(xls_bytes), dtype=object)
+    is_xlsx = xls_bytes[:2] == b"PK"  # .xlsx は中身が zip 形式
+    engine = ensure_excel_reader(is_xlsx)
+    df = pd.read_excel(io.BytesIO(xls_bytes), dtype=object, engine=engine)
     df.columns = [str(c).strip() for c in df.columns]
     need = ["コード", "銘柄名", "市場・商品区分", "33業種区分"]
     missing = [c for c in need if c not in df.columns]
@@ -103,14 +119,35 @@ def load_previous_json(name: str):
         return None
 
 
+def find_list_urls() -> list[str]:
+    """掲載ページにある data_j.xls(x) へのリンクを探し、既知の場所と合わせて試す順に返す。"""
+    import re
+    from urllib.parse import urljoin
+
+    urls: list[str] = []
+    try:
+        html = http_get(JPX_PAGE_URL, timeout=30).decode("utf-8", errors="ignore")
+        for href in re.findall(r'href="([^"]*data_j\.xlsx?)"', html):
+            full = urljoin(JPX_PAGE_URL, href)
+            if full not in urls:
+                urls.append(full)
+    except Exception as e:  # noqa: BLE001
+        log(f"  JPXの掲載ページを読めませんでした: {e}")
+    for u in JPX_FALLBACK_URLS:
+        if u not in urls:
+            urls.append(u)
+    return urls
+
+
 def get_prime_list() -> list[dict]:
     log("東証の銘柄一覧を取得しています…")
-    try:
-        rows = parse_jpx_list(http_get(JPX_LIST_URL))
-        log(f"  プライム市場: {len(rows)} 銘柄")
-        return rows
-    except Exception as e:  # noqa: BLE001
-        log(f"  JPXの一覧を取得できませんでした: {e}")
+    for url in find_list_urls():
+        try:
+            rows = parse_jpx_list(http_get(url))
+            log(f"  プライム市場: {len(rows)} 銘柄（{url.rsplit('/', 1)[-1]}）")
+            return rows
+        except Exception as e:  # noqa: BLE001
+            log(f"  {url} は使えませんでした: {e}")
     prev = load_previous_json("tickers.json")
     if isinstance(prev, list) and prev:
         log(f"  前回の一覧（{len(prev)} 銘柄）を使います")
