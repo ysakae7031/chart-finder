@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>チャートかたち検索</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #EEF2F0;      /* 背景：淡い青磁 */
+    --sheet: #FFFFFF;
+    --ink: #1F2A36;        /* 藍墨 */
+    --ink-soft: #56656C;
+    --ink-faint: #8A989C;
+    --grid: #D4DFD9;
+    --grid-strong: #B5C7BD;
+    --line: #DCE3DF;
+    --shu: #D2392B;        /* 朱：描いた線・値上がり */
+    --shu-wash: #FBEDEA;
+    --ai: #2F5F9E;         /* 藍：値下がり */
+    --ai-wash: #EAF0F8;
+    --ma: #9DB0A8;
+    --focus: #2F5F9E;
+    --radius-lg: 14px;
+    --radius-sm: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #141B1F; --sheet: #1C252A; --ink: #E6ECE9; --ink-soft: #A9B6B3; --ink-faint: #74827F;
+      --grid: #27333A; --grid-strong: #36454C; --line: #2C383E;
+      --shu: #F0624F; --shu-wash: #3A2220; --ai: #6E9EE0; --ai-wash: #1E2B3D; --ma: #5F7470; --focus: #8DB4EA;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    font-size: 15px; line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  .up { color: var(--shu); } .down { color: var(--ai); }
+
+  /* ---------- 見出し ---------- */
+  header.top {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 18px 24px 10px; max-width: 1360px; margin: 0 auto;
+  }
+  header.top h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+  header.top .asof { color: var(--ink-soft); font-size: 13px; }
+
+  main.layout {
+    display: grid; grid-template-columns: minmax(340px, 460px) 1fr; gap: 20px;
+    max-width: 1360px; margin: 0 auto; padding: 0 24px 40px; align-items: start;
+  }
+  main.layout[hidden] { display: none; }
+  .panel { background: var(--sheet); border-radius: var(--radius-lg); border: 1px solid var(--line); }
+  .tools { padding: 16px; position: sticky; top: 12px; }
+
+  /* ---------- 切り替え ---------- */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border-radius: 10px; padding: 4px; margin-bottom: 14px; }
+  .modes button {
+    border: 0; background: transparent; padding: 8px 6px; border-radius: 7px; cursor: pointer; font-weight: 700; color: var(--ink-soft);
+  }
+  .modes button[aria-selected="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 2px rgba(31,42,54,.12); }
+
+  /* ---------- 方眼の描画エリア ---------- */
+  .pad-wrap { position: relative; }
+  #pad {
+    display: block; width: 100%; height: 240px; border-radius: 10px; touch-action: none; cursor: crosshair;
+    border: 1px solid var(--grid-strong);
+  }
+  .pad-hint {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    color: var(--ink-soft); font-size: 14px; pointer-events: none; padding: 20px;
+  }
+  .pad-hint[hidden] { display: none; }
+  .pad-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+  .note { font-size: 12.5px; color: var(--ink-soft); }
+  .warn { color: var(--shu); }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--sheet); border-radius: 999px; padding: 4px 11px;
+    font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip:hover { border-color: var(--grid-strong); }
+  .chip svg { width: 22px; height: 12px; }
+  .chip[aria-pressed="true"] { border-color: var(--shu); color: var(--shu); background: var(--shu-wash); }
+
+  .opts { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 14px; font-size: 14px; }
+  .opts label { color: var(--ink-soft); }
+  select, input[type="number"], input[type="text"] {
+    border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; padding: 4px 8px; min-height: 32px;
+  }
+  input[type="number"] { width: 4.8em; text-align: right; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--sheet); border-radius: var(--radius-sm); padding: 6px 12px; cursor: pointer; font-size: 14px;
+  }
+  .btn:hover { border-color: var(--grid-strong); }
+  .btn.primary { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+  .btn.small { padding: 3px 10px; font-size: 13px; }
+
+  /* ---------- 条件 ---------- */
+  .cond {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: grid;
+    grid-template-columns: 22px 1fr; gap: 8px; align-items: start;
+  }
+  .cond.on { border-color: var(--ink-soft); }
+  .cond input[type="checkbox"] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--ink); }
+  .cond .title { font-weight: 700; font-size: 14px; cursor: pointer; }
+  .cond .sentence { font-size: 14px; color: var(--ink-soft); margin-top: 4px; line-height: 2.3; }
+  .cond:not(.on) .sentence { display: none; }
+  .cond .sentence select, .cond .sentence input { margin: 0 2px; }
+
+  .save-row { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .save-row input[type="text"] { flex: 1; min-width: 140px; }
+
+  /* ---------- 結果 ---------- */
+  .results { padding: 0; overflow: hidden; }
+  .saved { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 16px 0; align-items: center; }
+  .saved:empty { display: none; }
+  .saved .chip { padding-right: 6px; }
+  .saved .chip b { font-weight: 700; }
+  .saved .x { border: 0; background: transparent; cursor: pointer; color: var(--ink-faint); padding: 0 4px; font-size: 14px; line-height: 1; }
+  .res-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; flex-wrap: wrap; }
+  .res-head h2 { margin: 0; font-size: 17px; }
+  .res-head h2 .count { font-size: 26px; margin-right: 4px; }
+  .res-head .sort { font-size: 13px; color: var(--ink-soft); }
+
+  table.list { width: 100%; border-collapse: collapse; }
+  table.list th {
+    text-align: left; font-weight: 400; font-size: 12px; color: var(--ink-faint); padding: 6px 10px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--sheet);
+  }
+  table.list td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.list tbody tr { cursor: pointer; }
+  table.list tbody tr:hover, table.list tbody tr:focus-visible { background: var(--paper); outline: none; }
+  .num { text-align: right; white-space: nowrap; }
+  .code { color: var(--ink-soft); font-size: 13px; }
+  .name { font-weight: 700; }
+  .sector { color: var(--ink-faint); font-size: 12px; }
+  .spark { width: 120px; height: 34px; display: block; }
+  .score { display: inline-flex; align-items: center; gap: 6px; }
+  .score i { display: inline-block; height: 6px; border-radius: 3px; background: var(--shu); opacity: .85; }
+  .more { padding: 12px 16px 16px; text-align: center; }
+  .empty { padding: 40px 24px 48px; text-align: center; color: var(--ink-soft); }
+  .empty strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+
+  /* ---------- 詳細 ---------- */
+  dialog.detail {
+    border: 0; padding: 0; border-radius: var(--radius-lg); width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+    background: var(--sheet); color: var(--ink); box-shadow: 0 20px 60px rgba(20,27,31,.28);
+  }
+  dialog.detail::backdrop { background: rgba(20,27,31,.38); }
+  .detail .d-head { display: flex; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; align-items: start; }
+  .detail h3 { margin: 0; font-size: 19px; }
+  .detail .price { font-size: 24px; font-weight: 700; margin-top: 2px; }
+  .detail .price small { font-size: 15px; margin-left: 8px; }
+  .detail .d-body { padding: 4px 20px 20px; }
+  .detail canvas { width: 100%; height: 300px; display: block; }
+  .detail .d-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+  .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--ink-soft); flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--c); vertical-align: middle; margin-right: 5px; }
+  .legend span.dash::before { border-top-style: dashed; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .links a { color: var(--ai); font-size: 14px; }
+
+  .loading { padding: 60px 24px; text-align: center; color: var(--ink-soft); }
+
+  @media (max-width: 900px) {
+    main.layout { grid-template-columns: 1fr; padding: 0 12px 32px; gap: 14px; }
+    header.top { padding: 14px 16px 8px; }
+    .tools { position: static; }
+    #pad { height: 200px; }
+    .col-sector { display: none; }
+    table.list td, table.list th { padding: 8px 6px; }
+    .spark { width: 64px; height: 28px; }
+    td.sector-cell { display: none; }
+    .name { font-size: 14px; line-height: 1.35; }
+    .score i { display: none; }
+    table.list th:nth-child(3), table.list td:nth-child(3) { width: 72px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>チャートかたち検索</h1>
+  <span class="asof" id="asof">株価データを読み込んでいます…</span>
+</header>
+
+<main class="layout" id="app" hidden>
+  <section class="panel tools" aria-label="検索の指定">
+    <div class="modes" role="tablist">
+      <button role="tab" id="tab-shape" aria-selected="true" aria-controls="pane-shape">形を描いて探す</button>
+      <button role="tab" id="tab-cond" aria-selected="false" aria-controls="pane-cond">条件で絞り込む</button>
+    </div>
+
+    <div id="pane-shape" role="tabpanel" aria-labelledby="tab-shape">
+      <div class="pad-wrap">
+        <canvas id="pad" aria-label="値動きを描く方眼。左が過去、右端が最新の営業日"></canvas>
+        <div class="pad-hint" id="pad-hint">探したい値動きを<br>左（過去）から右（今日）へなぞってください</div>
+      </div>
+      <div class="pad-bar">
+        <span class="note" id="pad-note">左端が<span id="pad-days">60</span>営業日前、右端が最新の終値です</span>
+        <button class="btn small" id="clear">描き直す</button>
+      </div>
+
+      <div class="presets" id="presets" aria-label="よく使う形"></div>
+
+      <div class="opts">
+        <label for="days">期間</label>
+        <select id="days">
+          <option value="20">約1か月（20営業日）</option>
+          <option value="60" selected>約3か月（60営業日）</option>
+          <option value="120">約半年（120営業日）</option>
+          <option value="240">約1年（240営業日）</option>
+        </select>
+        <label for="minScore">一致度</label>
+        <select id="minScore">
+          <option value="70">70%以上</option>
+          <option value="80" selected>80%以上</option>
+          <option value="90">90%以上</option>
+        </select>
+        <label for="minRange">値動きの幅</label>
+        <select id="minRange">
+          <option value="0">指定しない</option>
+          <option value="5" selected>期間中に5%以上動いた銘柄</option>
+          <option value="10">期間中に10%以上動いた銘柄</option>
+          <option value="20">期間中に20%以上動いた銘柄</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="pane-cond" role="tabpanel" aria-labelledby="tab-cond" hidden>
+      <p class="note" style="margin:0 0 10px">チェックした条件をすべて満たす銘柄を表示します。</p>
+      <div id="conds"></div>
+    </div>
+
+    <div class="save-row">
+      <input type="text" id="save-name" placeholder="この検索に名前をつけて保存" maxlength="30" aria-label="保存する検索の名前">
+      <button class="btn primary" id="save">保存</button>
+    </div>
+  </section>
+
+  <section class="panel results" aria-live="polite">
+    <div class="saved" id="saved" aria-label="保存した検索"></div>
+    <div class="res-head">
+      <h2 id="res-title"></h2>
+      <label class="sort">並び順
+        <select id="sort"></select>
+      </label>
+    </div>
+    <div id="res-body"></div>
+  </section>
+</main>
+
+<div class="loading" id="boot">株価データを読み込んでいます…</div>
+
+<dialog class="detail" id="detail" aria-labelledby="d-name">
+  <div class="d-head">
+    <div>
+      <div class="code" id="d-code"></div>
+      <h3 id="d-name"></h3>
+      <div class="price" id="d-price"></div>
+    </div>
+    <button class="btn small" id="d-close">閉じる</button>
+  </div>
+  <div class="d-body">
+    <div class="d-bar">
+      <div class="legend" id="d-legend"></div>
+      <div class="seg" id="d-range">
+        <button data-days="60">3か月</button>
+        <button data-days="120">半年</button>
+        <button data-days="9999">1年</button>
+      </div>
+    </div>
+    <canvas id="d-chart"></canvas>
+    <div class="links" id="d-links"></div>
+  </div>
+</dialog>
+
+<script src="screener-core.js"></script>
+<script>
+(() => {
+  "use strict";
+  const S = window.Screener;
+  const $ = (id) => document.getElementById(id);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const fmtPrice = (x) => (x >= 100 ? x.toLocaleString("ja-JP", { maximumFractionDigits: 1 }) : x.toLocaleString("ja-JP", { maximumFractionDigits: 2 }));
+  const fmtPct = (x) => (Number.isFinite(x) ? (x >= 0.05 ? "+" : "") + (Math.abs(x) < 0.05 ? 0 : x).toFixed(1) + "%" : "—");
+  const cls = (x) => (x >= 0.05 ? "up" : x <= -0.05 ? "down" : "");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境では何もしない */ } },
+  };
+  const KEY_SAVED = "chartshape.saved.v1", KEY_LAST = "chartshape.last.v1";
+  const PAGE = 100;
+
+  let P = null;              // 準備済みの株価データ
+  const state = {
+    mode: "shape",
+    points: [],              // 描いた線（0〜1 に正規化した座標、y は上が0）
+    preset: null,
+    days: 60, minScore: 80, minRange: 5,
+    conds: {},               // type -> {on, ...params}
+    sort: "score",
+    shown: PAGE,
+  };
+  let results = [];
+
+  // ================================================================ 読み込み
+  async function boot() {
+    let data;
+    try {
+      const res = await fetch("data/prices.json", { cache: "no-cache" });
+      if (!res.ok) throw new Error(res.status === 404 ? "nodata" : "http " + res.status);
+      data = await res.json();
+    } catch (e) {
+      $("asof").textContent = "";
+      $("boot").innerHTML = e.message === "nodata"
+        ? `<div class="empty"><strong>まだ株価データがありません</strong>GitHub の「Actions」で「株価データ更新」を実行すると、数分後にここに表示されます。</div>`
+        : `<div class="empty"><strong>株価データを読み込めませんでした</strong>通信状況を確認して、ページを再読み込みしてください。（${esc(e.message)}）</div>`;
+      return;
+    }
+    P = S.prepare(data);
+    const d = new Date(data.lastDate + "T00:00:00");
+    const up = new Date(data.updated);
+    $("asof").textContent =
+      `${d.getMonth() + 1}月${d.getDate()}日 終値時点・${data.market || "東証プライム"} ${P.stocks.length.toLocaleString()}銘柄（${up.getMonth() + 1}/${up.getDate()} ${String(up.getHours()).padStart(2, "0")}:${String(up.getMinutes()).padStart(2, "0")} 更新）`;
+    // 取得できた日数より長い期間は選べないようにする
+    for (const o of $("days").options) o.disabled = +o.value > P.dates.length;
+
+    initConds();
+    restore(store.get(KEY_LAST, null));
+    $("boot").remove();
+    $("app").hidden = false;
+    renderPresets();
+    resizePad();
+    renderSaved();
+    run();
+  }
+
+  // ================================================================ 方眼に描く
+  const pad = $("pad");
+  let drawing = false;
+
+  function resizePad() {
+    const r = pad.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    pad.width = Math.round(r.width * dpr);
+    pad.height = Math.round(r.height * dpr);
+    drawPad();
+  }
+
+  function drawPad() {
+    const ctx = pad.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const W = pad.width / dpr, H = pad.height / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = css("--sheet"); ctx.fillRect(0, 0, W, H);
+    // 方眼：縦線は1週（5営業日）ごと、太線は1か月（20営業日）ごと
+    const n = state.days;
+    const step = n <= 60 ? 5 : 20, major = n <= 60 ? 20 : 60;
+    for (let k = 0; k <= n; k += step) {
+      const x = Math.round((W * k) / n) + 0.5;
+      ctx.strokeStyle = (n - k) % major === 0 ? css("--grid-strong") : css("--grid");
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    const rows = 8;
+    for (let k = 1; k < rows; k++) {
+      const y = Math.round((H * k) / rows) + 0.5;
+      ctx.strokeStyle = k === rows / 2 ? css("--grid-strong") : css("--grid");
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    ctx.fillStyle = css("--ink-faint"); ctx.font = "11px 'BIZ UDPGothic', sans-serif";
+    ctx.textBaseline = "bottom";
+    ctx.textAlign = "left"; ctx.fillText(`${n}営業日前`, 6, H - 4);
+    ctx.textAlign = "right"; ctx.fillText("今日", W - 6, H - 4);
+
+    // 描いた線
+    const pts = state.points;
+    $("pad-hint").hidden = pts.length > 1;
+    if (pts.length > 1) {
+      ctx.strokeStyle = css("--shu"); ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x * W, p.y * H) : ctx.moveTo(p.x * W, p.y * H)));
+      ctx.stroke();
+    }
+  }
+
+  function padPoint(e) {
+    const r = pad.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  }
+  pad.addEventListener("pointerdown", (e) => {
+    drawing = true; pad.setPointerCapture(e.pointerId);
+    state.points = [padPoint(e)]; state.preset = null; renderPresets(); drawPad();
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) state.points.push(padPoint(ev));
+    drawPad();
+  });
+  const endDraw = () => { if (!drawing) return; drawing = false; run(); };
+  pad.addEventListener("pointerup", endDraw);
+  pad.addEventListener("pointercancel", endDraw);
+  $("clear").addEventListener("click", () => { state.points = []; state.preset = null; renderPresets(); drawPad(); run(); });
+  window.addEventListener("resize", () => { if (P) resizePad(); });
+
+  function presetPoints(key) {
+    const m = 120, s = S.presetSeries(key, m);
+    let lo = Infinity, hi = -Infinity;
+    for (const v of s) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    return Array.from(s, (v, i) => ({ x: i / (m - 1), y: 0.85 - ((v - lo) / (hi - lo || 1)) * 0.7 }));
+  }
+  function miniSvg(key) {
+    const pts = presetPoints(key).filter((_, i) => i % 4 === 0);
+    return `<svg viewBox="0 0 22 12" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" points="${pts.map((p) => (p.x * 22).toFixed(1) + "," + (p.y * 12).toFixed(1)).join(" ")}"/></svg>`;
+  }
+  function renderPresets() {
+    $("presets").innerHTML = Object.entries(S.PRESETS).map(([k, p]) =>
+      `<button class="chip" data-k="${k}" aria-pressed="${state.preset === k}">${miniSvg(k)}${esc(p.label)}</button>`).join("");
+  }
+  $("presets").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-k]"); if (!b) return;
+    state.preset = b.dataset.k; state.points = presetPoints(b.dataset.k);
+    renderPresets(); drawPad(); run();
+  });
+
+  for (const id of ["days", "minScore", "minRange"]) {
+    $(id).addEventListener("change", () => {
+      state[id] = +$(id).value;
+      if (id === "days") { $("pad-days").textContent = state.days; drawPad(); }
+      run();
+    });
+  }
+
+  // ================================================================ 条件
+  const MA_OPTS = [5, 25, 75, 200];
+  const F = {
+    sel: (k, opts) => ({ k, kind: "sel", opts }),
+    num: (k, min, max, step = 1) => ({ k, kind: "num", min, max, step }),
+  };
+  // 条件ごとの文章。{k} の位置に入力欄が入る
+  const SENTENCES = {
+    maCross:     { text: "株価が {ma} 日移動平均線を、直近 {within} 日以内に {dir}", f: [F.sel("ma", MA_OPTS.map((v) => [v, v])), F.num("within", 1, 20), F.sel("dir", [["up", "上抜けた"], ["down", "下抜けた"]])] },
+    goldenCross: { text: "{short} 日線が {long} 日線を、直近 {within} 日以内に {dir}", f: [F.sel("short", [[5, 5], [25, 25], [75, 75]]), F.sel("long", [[25, 25], [75, 75], [200, 200]]), F.num("within", 1, 20), F.sel("dir", [["up", "上抜けた（ゴールデンクロス）"], ["down", "下抜けた（デッドクロス）"]])] },
+    streak:      { text: "直近 {days} 日連続で {dir}", f: [F.num("days", 2, 15), F.sel("dir", [["up", "値上がり"], ["down", "値下がり"]])] },
+    change:      { text: "直近 {days} 日で {pct} % {op}（値下がりはマイナスで入力）", f: [F.num("days", 1, 240), F.num("pct", -90, 500, 0.5), F.sel("op", [["gte", "以上"], ["lte", "以下"]])] },
+    newHighLow:  { text: "直近 {days} 日の {kind} を今日更新した", f: [F.sel("days", [[20, 20], [60, 60], [120, 120], [250, 250]]), F.sel("kind", [["high", "最高値"], ["low", "最安値"]])] },
+    volumeSpike: { text: "今日の出来高が、直近 {days} 日平均の {times} 倍以上", f: [F.num("days", 5, 120), F.num("times", 1, 50, 0.5)] },
+    rsi:         { text: "RSI（{period} 日）が {value} {op}", f: [F.num("period", 5, 30), F.num("value", 0, 100), F.sel("op", [["lte", "以下"], ["gte", "以上"]])] },
+    deviation:   { text: "株価が {ma} 日線から {pct} % {op} 離れている（下はマイナス）", f: [F.sel("ma", MA_OPTS.map((v) => [v, v])), F.num("pct", -90, 500, 0.5), F.sel("op", [["lte", "以下"], ["gte", "以上"]])] },
+    price:       { text: "株価が {min} 円以上、{max} 円以下（0 は指定なし）", f: [F.num("min", 0, 1000000, 1), F.num("max", 0, 1000000, 1)] },
+  };
+
+  function initConds() {
+    for (const [type, def] of Object.entries(S.CONDITIONS)) state.conds[type] = { on: false, ...def.defaults };
+  }
+  function renderConds() {
+    $("conds").innerHTML = Object.entries(S.CONDITIONS).map(([type, def]) => {
+      const c = state.conds[type], sen = SENTENCES[type];
+      let html = esc(sen.text);
+      for (const f of sen.f) {
+        const id = `c-${type}-${f.k}`;
+        const input = f.kind === "sel"
+          ? `<select id="${id}" data-t="${type}" data-k="${f.k}">${f.opts.map(([v, l]) => `<option value="${v}" ${String(c[f.k]) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+          : `<input type="number" id="${id}" data-t="${type}" data-k="${f.k}" value="${c[f.k]}" min="${f.min}" max="${f.max}" step="${f.step}" inputmode="decimal">`;
+        html = html.replace(`{${f.k}}`, input);
+      }
+      return `<div class="cond ${c.on ? "on" : ""}">
+        <input type="checkbox" id="on-${type}" data-on="${type}" ${c.on ? "checked" : ""}>
+        <div><label class="title" for="on-${type}">${esc(def.label)}</label><div class="sentence">${html}</div></div>
+      </div>`;
+    }).join("");
+  }
+  $("conds").addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.on) { state.conds[t.dataset.on].on = t.checked; t.closest(".cond").classList.toggle("on", t.checked); }
+    else if (t.dataset.t) {
+      const v = t.tagName === "SELECT" ? (isNaN(+t.value) ? t.value : +t.value) : +t.value;
+      if (t.tagName === "INPUT" && !Number.isFinite(v)) return;
+      state.conds[t.dataset.t][t.dataset.k] = v;
+    }
+    run();
+  });
+
+  // ================================================================ モード切替
+  function setMode(m) {
+    state.mode = m;
+    $("tab-shape").setAttribute("aria-selected", m === "shape");
+    $("tab-cond").setAttribute("aria-selected", m === "cond");
+    $("pane-shape").hidden = m !== "shape";
+    $("pane-cond").hidden = m !== "cond";
+    if (m === "shape") resizePad(); else renderConds();
+    state.sort = m === "shape" ? "score" : "change";
+    run();
+  }
+  $("tab-shape").addEventListener("click", () => setMode("shape"));
+  $("tab-cond").addEventListener("click", () => setMode("cond"));
+
+  // ================================================================ 検索
+  function activeConds(conds) {
+    return Object.entries(conds).filter(([, c]) => c.on).map(([type, c]) => ({ type, ...c }));
+  }
+  function search(s) {
+    if (s.mode === "shape") {
+      if (!s.points || s.points.length < 2) return null;
+      const n = Math.min(s.days, P.dates.length);
+      const pattern = S.resampleStroke(s.points, 1, 1, n);
+      if (!pattern || !S.zscore(pattern)) return null;
+      return S.matchShape(P, pattern, n, { minScore: s.minScore, minRangePct: s.minRange });
+    }
+    const list = activeConds(s.conds);
+    return list.length ? S.screen(P, list) : null;
+  }
+
+  function run() {
+    if (!P) return;
+    results = search(state);
+    state.shown = PAGE;
+    renderSort();
+    renderResults();
+    store.set(KEY_LAST, snapshot());
+  }
+
+  const SORTS = {
+    score:  { label: "一致度が高い順", shapeOnly: true, f: (a, b) => b.score - a.score },
+    change: { label: "期間中の値上がり率が高い順", f: (a, b) => b.changePct - a.changePct },
+    changeAsc: { label: "期間中の値下がり率が大きい順", f: (a, b) => a.changePct - b.changePct },
+    day:    { label: "今日の値上がり率が高い順", f: (a, b) => (S.dayChangePct(b.stock) || 0) - (S.dayChangePct(a.stock) || 0) },
+    code:   { label: "銘柄コード順", f: (a, b) => a.stock.code.localeCompare(b.stock.code) },
+  };
+  function renderSort() {
+    const opts = Object.entries(SORTS).filter(([, v]) => !v.shapeOnly || state.mode === "shape");
+    if (!opts.some(([k]) => k === state.sort)) state.sort = opts[0][0];
+    $("sort").innerHTML = opts.map(([k, v]) => `<option value="${k}" ${k === state.sort ? "selected" : ""}>${v.label}</option>`).join("");
+  }
+  $("sort").addEventListener("change", () => { state.sort = $("sort").value; state.shown = PAGE; renderResults(); store.set(KEY_LAST, snapshot()); });
+
+  function sparkSvg(st, n) {
+    const seg = S.tail(st, Math.min(n, P.dates.length - st.first)) || st.close.subarray(st.first);
+    let lo = Infinity, hi = -Infinity;
+    for (const v of seg) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const w = 120, h = 34, k = seg.length;
+    const pts = Array.from(seg, (v, i) => `${((i / (k - 1)) * w).toFixed(1)},${(h - 3 - ((v - lo) / (hi - lo || 1)) * (h - 6)).toFixed(1)}`).join(" ");
+    const color = seg[k - 1] >= seg[0] ? "var(--shu)" : "var(--ai)";
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts}"/></svg>`;
+  }
+
+  function renderResults() {
+    const body = $("res-body");
+    const shape = state.mode === "shape";
+    if (results === null) {
+      $("res-title").textContent = shape ? "形を描くと、似た値動きの銘柄が出ます" : "条件を選んでください";
+      body.innerHTML = `<div class="empty"><strong>${shape ? "左の方眼に線を描くか、よく使う形を選んでください" : "左の条件に1つ以上チェックを入れてください"}</strong>${shape ? "描き終わるとすぐに、プライム市場の全銘柄から探します。" : "チェックした条件をすべて満たす銘柄が表示されます。"}</div>`;
+      return;
+    }
+    const sorted = results.slice().sort(SORTS[state.sort].f);
+    const span = shape ? `直近${state.days}営業日` : "直近20営業日";
+    $("res-title").innerHTML = `<span class="count">${sorted.length.toLocaleString()}</span>銘柄が該当`;
+    if (!sorted.length) {
+      body.innerHTML = `<div class="empty"><strong>該当する銘柄はありませんでした</strong>${shape ? "一致度の下限を下げるか、期間や値動きの幅を変えてみてください。" : "条件を減らすか、数値をゆるめてみてください。"}</div>`;
+      return;
+    }
+    let note = "";
+    if (shape) {
+      const cov = S.strokeCoverage(state.points, 1);
+      if (cov < 0.6) note = `<p class="note warn" style="padding:0 16px">線が方眼の一部にしか描かれていません。左端から右端（今日）まで描くと、より狙いどおりの結果になります。</p>`;
+    }
+    const rows = sorted.slice(0, state.shown).map((r) => {
+      const st = r.stock, dc = S.dayChangePct(st);
+      const last = shape
+        ? `<span class="score">${Math.round(r.score)}%<i style="width:${Math.max(4, (r.score - 50) * 0.8)}px"></i></span>`
+        : `<span class="${cls(r.changePct)}">${fmtPct(r.changePct)}</span>`;
+      return `<tr tabindex="0" data-code="${esc(st.code)}">
+        <td><div class="code">${esc(st.code)}</div><div class="name">${esc(st.name)}</div></td>
+        <td class="sector-cell"><span class="sector">${esc(st.sector)}</span></td>
+        <td>${sparkSvg(st, shape ? state.days : 60)}</td>
+        <td class="num">${fmtPrice(st.last)}<div class="${cls(dc)}" style="font-size:12.5px">${fmtPct(dc)}</div></td>
+        <td class="num">${last}</td>
+      </tr>`;
+    }).join("");
+    body.innerHTML = `${note}<table class="list">
+      <thead><tr><th>銘柄</th><th class="col-sector">業種</th><th>${span}</th><th class="num">終値・前日比</th><th class="num">${shape ? "一致度" : "20日騰落率"}</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      ${sorted.length > state.shown ? `<div class="more"><button class="btn" id="more">さらに表示（残り ${(sorted.length - state.shown).toLocaleString()} 銘柄）</button></div>` : ""}`;
+    const more = $("more");
+    if (more) more.addEventListener("click", () => { state.shown += PAGE; renderResults(); });
+  }
+
+  $("res-body").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-code]"); if (tr) openDetail(tr.dataset.code);
+  });
+  $("res-body").addEventListener("keydown", (e) => {
+    const tr = e.target.closest("tr[data-code]");
+    if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDetail(tr.dataset.code); }
+  });
+
+  // ================================================================ 詳細チャート
+  let detailStock = null, detailDays = 120;
+  function openDetail(code) {
+    detailStock = P.stocks.find((s) => s.code === code);
+    if (!detailStock) return;
+    const st = detailStock, dc = S.dayChangePct(st);
+    $("d-code").textContent = `${st.code}　${st.sector}`;
+    $("d-name").textContent = st.name;
+    $("d-price").innerHTML = `${fmtPrice(st.last)}円<small class="${cls(dc)}">${fmtPct(dc)}</small>`;
+    $("d-links").innerHTML =
+      `<a href="https://kabutan.jp/stock/chart?code=${encodeURIComponent(st.code)}" target="_blank" rel="noopener">株探でチャートを見る</a>` +
+      `<a href="https://finance.yahoo.co.jp/quote/${encodeURIComponent(st.code)}.T" target="_blank" rel="noopener">Yahoo!ファイナンスで見る</a>`;
+    if (state.mode === "shape") detailDays = Math.max(state.days * 2, 120);
+    const dlg = $("detail");
+    if (!dlg.open) dlg.showModal();
+    drawDetail();
+  }
+  $("d-close").addEventListener("click", () => $("detail").close());
+  $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });
+  $("d-range").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-days]"); if (!b) return;
+    detailDays = +b.dataset.days; drawDetail();
+  });
+
+  function drawDetail() {
+    const st = detailStock; if (!st) return;
+    for (const b of $("d-range").querySelectorAll("button")) {
+      const d = +b.dataset.days;
+      b.setAttribute("aria-pressed", d === detailDays || (d === 9999 && detailDays > 120));
+    }
+    const cv = $("d-chart");
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = r.width, H = r.height, padL = 8, padR = 64, padT = 10, padB = 24;
+    ctx.clearRect(0, 0, W, H);
+
+    const D = P.dates.length;
+    const from = Math.max(st.first, D - detailDays);
+    const n = D - from;
+    const ma25 = S.sma(st.close, 25), ma75 = S.sma(st.close, 75);
+    const series = [
+      { a: ma75, color: css("--grid-strong"), w: 1.4 },
+      { a: ma25, color: css("--ma"), w: 1.4 },
+      { a: st.close, color: css("--ink"), w: 2 },
+    ];
+    // 描いた形を、検索した期間の株価に重ねる
+    let overlay = null;
+    if (state.mode === "shape" && state.points.length > 1) {
+      const m = Math.min(state.days, D - st.first);
+      const pat = S.resampleStroke(state.points, 1, 1, m), zp = pat && S.zscore(pat);
+      const seg = S.tail(st, m);
+      if (zp && seg) {
+        let mean = 0; for (const v of seg) mean += v; mean /= m;
+        let sd = 0; for (const v of seg) sd += (v - mean) ** 2; sd = Math.sqrt(sd / m);
+        overlay = { start: D - m, vals: Array.from(zp, (z) => mean + z * sd) };
+      }
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (let i = from; i < D; i++) for (const s of series) { const v = s.a[i]; if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    if (overlay) for (const v of overlay.vals) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const padV = (hi - lo) * 0.06 || hi * 0.02 || 1; lo -= padV; hi += padV;
+    const X = (i) => padL + ((i - from) / Math.max(1, n - 1)) * (W - padL - padR);
+    const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+
+    // 目盛り
+    ctx.font = "11px 'BIZ UDPGothic', sans-serif"; ctx.fillStyle = css("--ink-faint");
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + ((hi - lo) * k) / 4, y = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR + 4, y); ctx.stroke();
+      ctx.fillText(fmtPrice(Math.round(v * (v < 100 ? 10 : 1)) / (v < 100 ? 10 : 1)), W - padR + 8, y);
+    }
+    ctx.textBaseline = "alphabetic";
+    const labelAt = (i, align) => {
+      const d = P.dates[i]; if (!d) return;
+      const [y, m, dd] = d.split("-");
+      ctx.textAlign = align; ctx.fillText(`${+m}/${+dd}${align === "left" ? "（" + y + "）" : ""}`, X(i), H - 6);
+    };
+    labelAt(from, "left"); labelAt(Math.round(from + (n - 1) / 2), "center"); labelAt(D - 1, "right");
+
+    const line = (arr, color, w, start = from, dash = []) => {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash); ctx.lineJoin = "round";
+      ctx.beginPath(); let moved = false;
+      for (let i = start; i < D; i++) {
+        const v = arr[i - (arr.length === D ? 0 : start)];
+        if (!Number.isFinite(v)) { moved = false; continue; }
+        moved ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); moved = true;
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    };
+    if (overlay) {
+      ctx.fillStyle = css("--shu-wash");
+      ctx.fillRect(X(overlay.start), padT, X(D - 1) - X(overlay.start), H - padT - padB);
+    }
+    for (const s of series) line(s.a, s.color, s.w);
+    if (overlay) line(overlay.vals, css("--shu"), 2, overlay.start, [6, 4]);
+
+    $("d-legend").innerHTML =
+      `<span style="--c:var(--ink)">終値</span><span style="--c:var(--ma)">25日線</span><span style="--c:var(--grid-strong)">75日線</span>` +
+      (overlay ? `<span class="dash" style="--c:var(--shu)">描いた形（一致度 ${Math.round((results || []).find((x) => x.stock === st)?.score ?? 0)}%）</span>` : "");
+  }
+
+  // ================================================================ 保存した検索
+  function snapshot() {
+    return {
+      mode: state.mode, points: state.points.filter((_, i, a) => a.length < 300 || i % Math.ceil(a.length / 300) === 0),
+      preset: state.preset, days: state.days, minScore: state.minScore, minRange: state.minRange,
+      conds: state.conds, sort: state.sort,
+    };
+  }
+  function restore(s) {
+    if (!s) return;
+    state.mode = s.mode === "cond" ? "cond" : "shape";
+    state.points = Array.isArray(s.points) ? s.points : [];
+    state.preset = s.preset || null;
+    for (const k of ["days", "minScore", "minRange"]) if (Number.isFinite(s[k])) { state[k] = s[k]; $(k).value = s[k]; }
+    if ($("days").selectedOptions[0]?.disabled) { state.days = 60; $("days").value = 60; }
+    $("pad-days").textContent = state.days;
+    if (s.conds) for (const [t, c] of Object.entries(s.conds)) if (state.conds[t]) state.conds[t] = { ...state.conds[t], ...c };
+    state.sort = s.sort || state.sort;
+    $("tab-shape").setAttribute("aria-selected", state.mode === "shape");
+    $("tab-cond").setAttribute("aria-selected", state.mode === "cond");
+    $("pane-shape").hidden = state.mode !== "shape";
+    $("pane-cond").hidden = state.mode !== "cond";
+    if (state.mode === "cond") renderConds();
+  }
+
+  function renderSaved() {
+    const list = store.get(KEY_SAVED, []);
+    $("saved").innerHTML = list.map((s, i) => {
+      const r = search(s.q);
+      const cnt = r === null ? "—" : r.length.toLocaleString();
+      return `<span class="chip"><button class="x" style="padding:0;color:inherit" data-load="${i}" title="この検索を開く">${esc(s.name)}　<b>${cnt}</b>銘柄</button><button class="x" data-del="${i}" aria-label="「${esc(s.name)}」を削除">×</button></span>`;
+    }).join("");
+  }
+  $("saved").addEventListener("click", (e) => {
+    const list = store.get(KEY_SAVED, []);
+    const l = e.target.closest("[data-load]"), d = e.target.closest("[data-del]");
+    if (l) { restore(list[+l.dataset.load].q); renderPresets(); if (state.mode === "shape") resizePad(); run(); }
+    if (d) { list.splice(+d.dataset.del, 1); store.set(KEY_SAVED, list); renderSaved(); }
+  });
+  $("save").addEventListener("click", () => {
+    const q = snapshot();
+    if (search(q) === null) { $("save-name").placeholder = state.mode === "shape" ? "先に形を描いてください" : "先に条件を選んでください"; return; }
+    const name = $("save-name").value.trim() || (state.mode === "shape" ? (S.PRESETS[state.preset]?.label || "描いた形") + `（${state.days}日）` : "条件検索");
+    const list = store.get(KEY_SAVED, []);
+    list.push({ name, q });
+    store.set(KEY_SAVED, list);
+    $("save-name").value = "";
+    renderSaved();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
