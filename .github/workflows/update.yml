@@ -1,0 +1,73 @@
+name: 株価データ更新
+
+on:
+  schedule:
+    # 平日 16:40（日本時間）に実行。GitHubの混雑で数十分遅れることがあります
+    - cron: "40 7 * * 1-5"
+  # Actions 画面の「Run workflow」ボタンから手動でも実行できます
+  workflow_dispatch:
+  # 画面（site/ フォルダ）などを書き換えて保存したときにも反映します
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", ".github/workflows/update.yml"]
+
+permissions:
+  contents: write   # 下の「自動更新を止めないための記録」で使います
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # GitHub は「60日間変更のない公開リポジトリ」の自動実行を止めてしまうため、
+      # 最後の変更から45日たったら、中身のない記録を1つだけ残します
+      - name: 自動更新を止めないための記録
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "自動更新の継続のための定期記録"
+            git push
+          else
+            echo "最後の変更から45日たっていないので何もしません"
+          fi
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 必要なツールを入れる
+        # yfinance は Yahoo! 側の仕様変更に合わせて頻繁に更新されるため、毎回最新版を入れます
+        run: pip install --upgrade yfinance pandas xlrd
+
+      - name: 株価を取得する
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: python scripts/fetch_prices.py
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
